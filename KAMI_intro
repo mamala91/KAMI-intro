@@ -192,86 +192,237 @@ end
 
 
 -- المقدمة الثقيلة معطّلة افتراضياً عشان Delta ما يعلق على الـ base64 الكبير
--- ================= مقدمة الفيديو KAMI (فيديو + الصوت الأصلي) =================
-do
-    local INTRO_FOLDER = "KAMI_Intro"
-    local FRAME_COUNT = 301
-    local FPS = 15
+local SKIP_HEAVY_INTRO = false
+if SKIP_HEAVY_INTRO then
+    pcall(function() print("[KamiHub] Heavy intro skipped") end)
+else
+do   -- ================= مقدمة KAMI الفخمة =================
+    local INTRO_TIME   = 8       -- مدة المقدمة (مخفّضة عشان ما يعلق) — اضغط SKIP للتخطي
+    local INTRO_VOLUME = 1       -- صوت المقدمة
+    local GOLD  = Color3.fromRGB(192, 132, 252)
+    local GOLD2 = Color3.fromRGB(233, 213, 255)
+    local WHITE = Color3.fromRGB(245, 245, 250)
+
+    local TS, Debris = game:GetService("TweenService"), game:GetService("Debris")
     local skipped = false
-    local introGui
-    local introSound
+    local function tw(o, t, props, style, dir)
+        local tween = TS:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+        tween:Play()
+        return tween
+    end
+    local cam = workspace.CurrentCamera
+    local vs = (cam and cam.ViewportSize) or Vector2.new(800, 400)
+    local TSIZE = math.clamp(math.floor(vs.Y * 0.2), 40, 110)
 
-    local ok, err = pcall(function()
-        local SoundService = game:GetService("SoundService")
-        local ContentProvider = game:GetService("ContentProvider")
+    local ov = new("Frame", {Name = "KamiIntro", Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Color3.new(0, 0, 0),
+        BorderSizePixel = 0, ZIndex = 600, Active = true, ClipsDescendants = true}, gui)
+    local function live() return ov.Parent ~= nil and not skipped end
+    local function wt(t) local e = os.clock() + t; while os.clock() < e and live() do task.wait() end return live() end
+    local function mk(class, props, parent) props.ZIndex = props.ZIndex or 603; props.BorderSizePixel = 0; return new(class, props, parent or ov) end
 
-        introGui = new("Frame", {
-            Name = "KAMI_VideoIntro",
-            Size = UDim2.new(1, 0, 1, 0),
-            Position = UDim2.new(0, 0, 0, 0),
-            BackgroundColor3 = Color3.new(0, 0, 0),
-            BorderSizePixel = 0,
-            ZIndex = 600,
-            Active = true
-        }, gui)
+    -- ===== تحميل الصوت (والشاشة سوداء) =====
+    local loadLbl = mk("TextLabel", {BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
+        Size = UDim2.new(0, 200, 0, 24), Text = "• • •", TextColor3 = GOLD, Font = Enum.Font.GothamBold, TextSize = 18})
+    local snd
+    pcall(function()
+        local clean = string.gsub(SONG_DATA.xzy_intro, "[^%w%+/=]", "")
+        local native = (crypt and (crypt.base64decode or (crypt.base64 and crypt.base64.decode)))
+            or (syn and syn.crypt and syn.crypt.base64 and syn.crypt.base64.decode)
+            or base64_decode or (base64 and base64.decode)
+        local data
+        if native then
+            local ok, res = pcall(native, clean)
+            if ok and type(res) == "string" and string.sub(res, 1, 4) == "OggS" then data = res end
+        end
+        data = data or b64decode(clean)
+        writefile("KamiXZY_intro.ogg", data)
+        snd = Instance.new("Sound")
+        snd.Name = "KamiIntroSound"; snd.SoundId = getcustomasset("KamiXZY_intro.ogg")
+        snd.Volume = INTRO_VOLUME; snd.Parent = game:GetService("SoundService")
+    end)
+    loadLbl:Destroy()
 
-        local video = new("ImageLabel", {
-            Name = "VideoFrame",
-            Size = UDim2.new(1, 0, 1, 0),
-            Position = UDim2.new(0, 0, 0, 0),
-            BackgroundTransparency = 1,
-            Image = "",
-            ScaleType = Enum.ScaleType.Fit,
-            ZIndex = 601
-        }, introGui)
+    -- ===== العناصر =====
+    local glow = mk("Frame", {Size = UDim2.new(1, 0, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.45, 0),
+        BackgroundColor3 = Color3.fromRGB(192, 132, 252), ZIndex = 601})
+    new("UIGradient", {Rotation = 90, Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.5, 0.85), NumberSequenceKeypoint.new(1, 1)})}, glow)
+    tw(glow, 2.2, {Size = UDim2.new(1, 0, 0.8, 0)}, Enum.EasingStyle.Sine)
+    task.delay(2.3, function() if glow.Parent then
+        TS:Create(glow, TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Size = UDim2.new(1, 0, 0.55, 0)}):Play() end end)
 
-        local skip = new("TextButton", {
-            Name = "SkipIntro",
-            AnchorPoint = Vector2.new(1, 1),
-            Position = UDim2.new(1, -22, 1, -22),
-            Size = UDim2.new(0, 142, 0, 42),
-            BackgroundColor3 = Color3.fromRGB(28, 20, 42),
-            BackgroundTransparency = 0.12,
-            BorderSizePixel = 0,
-            Text = "تخطي الانترو  »",
-            TextColor3 = Color3.new(1, 1, 1),
-            Font = Enum.Font.GothamBold,
-            TextSize = 15,
-            AutoButtonColor = true,
-            ZIndex = 605
-        }, introGui)
-        corner(skip, 10)
-        stroke(skip, Color3.fromRGB(168, 85, 247), 1.5, 0.15)
-        skip.MouseButton1Click:Connect(function() skipped = true end)
+    local pf = mk("Frame", {Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 602})
+    local P = {}
+    for i = 1, 48 do
+        local s = math.random(2, 5)
+        local f = mk("Frame", {Size = UDim2.new(0, s, 0, s), Rotation = 45, ZIndex = 602,
+            BackgroundColor3 = (math.random() < 0.6) and GOLD or WHITE, BackgroundTransparency = math.random(30, 80) / 100}, pf)
+        P[i] = {f = f, x = math.random(), y = math.random(), v = math.random(4, 14) / 100, ph = math.random() * 6}
+    end
+    local scan = mk("Frame", {Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = GOLD, BackgroundTransparency = 0.8, ZIndex = 604})
 
-        local firstFrame = getcustomasset(INTRO_FOLDER .. "/frames/frame_0001.jpg")
-        video.Image = firstFrame
-        introSound = Instance.new("Sound")
-        introSound.Name = "KAMI_Intro_Audio"
-        introSound.SoundId = getcustomasset(INTRO_FOLDER .. "/audio.ogg")
-        introSound.Volume = 1
-        introSound.Looped = false
-        introSound.Parent = SoundService
-        pcall(function() ContentProvider:PreloadAsync({video, introSound}) end)
-        introSound:Play()
+    local stage = mk("Frame", {Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 603})
 
-        for i = 1, FRAME_COUNT do
-            if skipped or not introGui or not introGui.Parent then break end
-            if i > 1 then
-                local framePath = string.format(INTRO_FOLDER .. "/frames/frame_%04d.jpg", i)
-                local asset = getcustomasset(framePath)
-                video.Image = asset
+    local crown = mk("TextLabel", {BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, -0.2, 0),
+        Size = UDim2.new(0, 120, 0, TSIZE * 0.7), Text = "👑", TextSize = math.floor(TSIZE * 0.6), Font = Enum.Font.GothamBold, TextTransparency = 1}, stage)
+
+    local function titleLabel(col, tr)
+        return mk("TextLabel", {BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.42, 0),
+            Size = UDim2.new(1, 0, 0, TSIZE + 20), Text = "KAMI", TextColor3 = col, Font = Enum.Font.GothamBlack,
+            TextSize = TSIZE, TextTransparency = tr, ZIndex = 603}, stage)
+    end
+    local gR = titleLabel(Color3.fromRGB(255, 40, 80), 1); gR.ZIndex = 603
+    local gC = titleLabel(Color3.fromRGB(0, 220, 255), 1); gC.ZIndex = 603
+    local title = titleLabel(WHITE, 0); title.ZIndex = 605
+    title.RichText = true
+    title.Text = 'AS <font color="#C084FC">X</font> ZY'
+    new("UIGradient", {Color = ColorSequence.new({ColorSequenceKeypoint.new(0, WHITE), ColorSequenceKeypoint.new(0.5, GOLD2),
+        ColorSequenceKeypoint.new(1, WHITE)})}, title)
+    pcall(function() title.MaxVisibleGraphemes = 0; gR.MaxVisibleGraphemes = 0; gC.MaxVisibleGraphemes = 0 end)
+
+    local line = mk("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.545, 0), Size = UDim2.new(0, 0, 0, 2),
+        BackgroundColor3 = GOLD}, stage)
+    new("UIGradient", {Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0),
+        NumberSequenceKeypoint.new(1, 1)})}, line)
+
+    local sub = mk("TextLabel", {BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.62, 0),
+        Size = UDim2.new(1, 0, 0, 30), Text = "A S T A   T O P   1  👑", TextColor3 = GOLD, Font = Enum.Font.GothamBold,
+        TextSize = math.max(16, math.floor(TSIZE * 0.3)), TextTransparency = 1}, stage)
+    local nm = tostring(lp.DisplayName or lp.Name)
+    local tag = mk("TextLabel", {BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.70, 0),
+        Size = UDim2.new(1, 0, 0, 24), Text = T("أهلاً بك يا " .. nm .. " في القمة", "WELCOME TO THE TOP, " .. string.upper(nm)),
+        TextColor3 = WHITE, Font = Enum.Font.GothamMedium, TextSize = 15, TextTransparency = 1}, stage)
+
+    -- شريط التحميل
+    local ldLbl = mk("TextLabel", {BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0.84, 0),
+        Size = UDim2.new(0.5, 0, 0, 18), Text = "LOADING KAMI HUB  0%", TextColor3 = C.sub, Font = Enum.Font.GothamBold, TextSize = 12,
+        TextTransparency = 1}, stage)
+    local ldBg = mk("Frame", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.84, 4), Size = UDim2.new(0.5, 0, 0, 4),
+        BackgroundColor3 = Color3.fromRGB(35, 35, 42), BackgroundTransparency = 1}, stage)
+    local ldFill = mk("Frame", {Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = GOLD, BackgroundTransparency = 1}, ldBg)
+    new("UIGradient", {Color = ColorSequence.new(GOLD, GOLD2)}, ldFill)
+
+    -- أشرطة سينمائية
+    local topBar = mk("Frame", {Size = UDim2.new(1, 0, 0.12, 0), Position = UDim2.new(0, 0, -0.12, 0), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 610})
+    mk("Frame", {AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = GOLD, ZIndex = 611}, topBar)
+    local botBar = mk("Frame", {Size = UDim2.new(1, 0, 0.12, 0), Position = UDim2.new(0, 0, 1, 0), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 610})
+    mk("Frame", {Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = GOLD, ZIndex = 611}, botBar)
+    mk("TextLabel", {BackgroundTransparency = 1, Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(0.5, 0, 1, 0), Text = "© KAMI",
+        TextColor3 = C.sub, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 612}, botBar)
+    tw(topBar, 0.8, {Position = UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Quart)
+    tw(botBar, 0.8, {Position = UDim2.new(0, 0, 0.88, 0)}, Enum.EasingStyle.Quart)
+
+    -- زر التخطي
+    local skip = mk("TextButton", {AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -8), Size = UDim2.new(0, 112, 0, 36),
+        BackgroundColor3 = Color3.fromRGB(18, 18, 24), BackgroundTransparency = 1, Text = T("تخطي ⏭", "SKIP ⏭"), TextColor3 = GOLD,
+        Font = Enum.Font.GothamBlack, TextSize = 16, TextTransparency = 1, AutoButtonColor = true, ZIndex = 620})
+    corner(skip, 18)
+    local skipStroke = stroke(skip, GOLD, 1.5, 1)
+    skip.MouseButton1Click:Connect(function() skipped = true end)
+    task.delay(0.4, function() if skip.Parent then
+        tw(skip, 0.5, {BackgroundTransparency = 0.15, TextTransparency = 0}); tw(skipStroke, 0.5, {Transparency = 0.2}) end end)
+
+    -- ===== مؤثرات =====
+    local function shake(power, dur)
+        task.spawn(function()
+            local t0 = os.clock()
+            while os.clock() - t0 < dur and ov.Parent do
+                local k = 1 - (os.clock() - t0) / dur
+                stage.Position = UDim2.new(0, math.random(-power, power) * k, 0, math.random(-power, power) * k)
+                task.wait()
             end
-            task.wait(1 / FPS)
+            stage.Position = UDim2.new(0, 0, 0, 0)
+        end)
+    end
+    local function flash(a)
+        local f = mk("Frame", {Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = WHITE, BackgroundTransparency = a or 0.3, ZIndex = 615})
+        tw(f, 0.5, {BackgroundTransparency = 1}); Debris:AddItem(f, 0.6)
+    end
+    local function ring()
+        local r = mk("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.42, 0), Size = UDim2.new(0, 10, 0, 10),
+            BackgroundTransparency = 1, ZIndex = 606}, stage)
+        corner(r, 1000)
+        local st = stroke(r, GOLD, 3, 0)
+        tw(r, 0.9, {Size = UDim2.new(0, vs.X * 0.8, 0, vs.X * 0.8)}, Enum.EasingStyle.Quart)
+        tw(st, 0.9, {Transparency = 1})
+        Debris:AddItem(r, 1)
+    end
+    local function glitch(dur)
+        task.spawn(function()
+            local t0 = os.clock()
+            gR.TextTransparency, gC.TextTransparency = 0.3, 0.3
+            while os.clock() - t0 < dur and ov.Parent do
+                gR.Position = UDim2.new(0.5, math.random(-9, 9), 0.42, math.random(-3, 3))
+                gC.Position = UDim2.new(0.5, math.random(-9, 9), 0.42, math.random(-3, 3))
+                title.Position = UDim2.new(0.5, math.random(-3, 3), 0.42, 0)
+                task.wait(0.03)
+            end
+            gR.TextTransparency, gC.TextTransparency = 1, 1
+            gR.Position = UDim2.new(0.5, 0, 0.42, 0); gC.Position = gR.Position; title.Position = gR.Position
+        end)
+    end
+
+    -- جسيمات + خط المسح + شريط التحميل
+    local t0 = os.clock()
+    local last = os.clock()
+    local hb = RunService.RenderStepped:Connect(function()
+        local now = os.clock(); local dt = now - last; last = now
+        for _, p in ipairs(P) do
+            p.y = p.y - p.v * dt
+            if p.y < -0.05 then p.y = 1.05; p.x = math.random() end
+            p.f.Position = UDim2.new(p.x + math.sin(now * 1.2 + p.ph) * 0.012, 0, p.y, 0)
+        end
+        scan.Position = UDim2.new(0, 0, (now * 0.3) % 1, 0)
+        local a = math.clamp((now - t0) / INTRO_TIME, 0, 1)
+        ldFill.Size = UDim2.new(a, 0, 1, 0)
+        ldLbl.Text = "LOADING KAMI HUB  " .. math.floor(a * 100) .. "%"
+    end)
+
+    -- ===== السيناريو =====
+    if snd then pcall(function() snd:Play() end) end
+    t0 = os.clock()
+    task.spawn(function()
+        if not wt(0.5) then return end
+        tw(line, 1, {Size = UDim2.new(0.6, 0, 0, 2)}, Enum.EasingStyle.Quart)
+        crown.TextTransparency = 0
+        tw(crown, 0.9, {Position = UDim2.new(0.5, 0, 0.2, 0)}, Enum.EasingStyle.Bounce)
+        tw(ldLbl, 0.6, {TextTransparency = 0.2}); tw(ldBg, 0.6, {BackgroundTransparency = 0}); tw(ldFill, 0.6, {BackgroundTransparency = 0})
+        if not wt(0.9) then return end
+        for i = 1, 7 do                                  -- ظهور الحروف حرف حرف
+            pcall(function() title.MaxVisibleGraphemes = i; gR.MaxVisibleGraphemes = i; gC.MaxVisibleGraphemes = i end)
+            shake(5, 0.12); flash(0.85)
+            if not wt(0.16) then return end
+        end
+        pcall(function() title.MaxVisibleGraphemes = -1; gR.MaxVisibleGraphemes = -1; gC.MaxVisibleGraphemes = -1 end)
+        flash(0.15); shake(16, 0.6); ring(); task.delay(0.2, ring); glitch(0.6)
+        tw(sub, 0.8, {TextTransparency = 0}); tw(tag, 1.2, {TextTransparency = 0.15})
+        pcall(function()
+            local g = title:FindFirstChildOfClass("UIGradient")
+            TS:Create(g, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Offset = Vector2.new(0.6, 0)}):Play()
+        end)
+        while live() do                                  -- جلتشات عشوائية طول المقدمة
+            if not wt(math.random(15, 30) / 10) then return end
+            glitch(0.25); shake(6, 0.2)
         end
     end)
 
-    if not ok then
-        warn("[KAMI HUB] Intro media could not be loaded: " .. tostring(err))
+    while live() and os.clock() - t0 < INTRO_TIME do task.wait(0.05) end
+
+    -- ===== الخروج =====
+    hb:Disconnect()
+    local out = new("Frame", {Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = WHITE, BackgroundTransparency = 1,
+        BorderSizePixel = 0, ZIndex = 700}, gui)
+    local fast = skipped
+    tw(out, fast and 0.15 or 0.4, {BackgroundTransparency = 0}).Completed:Wait()
+    ov:Destroy()
+    tw(out, 0.7, {BackgroundTransparency = 1}); Debris:AddItem(out, 0.9)
+    if snd then
+        local s = snd
+        pcall(function() tw(s, fast and 0.4 or 1.2, {Volume = 0}) end)
+        task.delay(1.4, function() pcall(function() s:Destroy() end) end)
     end
-    if introSound then pcall(function() introSound:Stop(); introSound:Destroy() end) end
-    if introGui then pcall(function() introGui:Destroy() end) end
 end
+end -- end SKIP_HEAVY_INTRO
 
 -- ================= الشخصية والخصم =================
 local function getChar(p)
