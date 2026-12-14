@@ -1,2 +1,0 @@
-# KAMI-intro
-Intro
